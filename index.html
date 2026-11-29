@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f766e">
+<title>信用卡管家</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon.svg">
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,system-ui,"PingFang SC","Microsoft YaHei",sans-serif;background:#f6f7f5;color:#1f2937}
+header{background:#0f766e;color:#fff;padding:18px 16px 14px;position:sticky;top:0;z-index:5}
+header h1{margin:0;font-size:20px}header p{margin:4px 0 0;font-size:12px;opacity:.85}
+main{max-width:640px;margin:0 auto;padding:14px}
+.summary{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:14px}
+.summary div{background:#fff;border-radius:12px;padding:12px;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+.summary b{display:block;font-size:18px;color:#0f766e}.summary span{font-size:12px;color:#6b7280}
+.card{background:#fff;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+.card h3{margin:0 0 4px;font-size:16px}.card .meta{font-size:13px;color:#6b7280;line-height:1.7}
+.badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600}
+.badge.ok{background:#dcfce7;color:#166534}.badge.warn{background:#fef3c7;color:#92400e}.badge.urgent{background:#fee2e2;color:#991b1b}
+button{border:0;border-radius:10px;padding:10px 14px;font-size:14px;cursor:pointer}
+.primary{background:#0f766e;color:#fff;width:100%;padding:13px;font-size:16px;margin-bottom:14px}
+.small{background:#eef2f1;color:#374151;padding:6px 10px;font-size:12px;margin-right:6px}
+.danger{background:#fee2e2;color:#991b1b}
+dialog{border:0;border-radius:16px;padding:20px;width:min(92vw,420px)}
+dialog::backdrop{background:rgba(0,0,0,.4)}
+label{display:block;font-size:13px;margin:10px 0 4px;color:#374151}
+input,select{width:100%;padding:10px;border:1px solid #d1d5db;border-radius:10px;font-size:15px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.empty{text-align:center;color:#9ca3af;padding:40px 0;font-size:14px}
+.note{font-size:12px;color:#9ca3af;text-align:center;margin:18px 0}
+.actions{margin-top:10px}
+</style>
+</head>
+<body>
+<header><h1>💳 信用卡管家</h1><p>数据只存在你手机本地 · 不上传服务器 · 只记后四位</p></header>
+<main>
+  <div class="summary">
+    <div><b id="sCount">0</b><span>卡片数</span></div>
+    <div><b id="sLimit">¥0</b><span>总额度</span></div>
+    <div><b id="sDue">—</b><span>最近还款</span></div>
+  </div>
+  <button class="primary" onclick="openForm()">＋ 添加信用卡</button>
+  <div id="list"></div>
+  <div style="text-align:center;margin-top:6px">
+    <button class="small" onclick="exportData()">导出备份</button>
+    <button class="small" onclick="document.getElementById('imp').click()">导入备份</button>
+    <input type="file" id="imp" accept=".json" hidden onchange="importData(event)">
+  </div>
+  <p class="note">点浏览器菜单「添加到主屏幕」即可像 App 一样使用</p>
+</main>
+
+<dialog id="dlg">
+  <form method="dialog" id="form">
+    <h3 style="margin:0">信用卡</h3>
+    <input type="hidden" id="fId">
+    <label>银行 / 发卡机构</label><input id="fBank" required placeholder="如：招商银行 / 三井住友">
+    <label>卡片名称</label><input id="fName" placeholder="如：经典白金卡">
+    <label>卡号后四位（只填4位数字）</label><input id="fLast4" maxlength="4" inputmode="numeric" placeholder="1234">
+    <div class="row">
+      <div><label>币种</label><select id="fCur"><option>¥ JPY</option><option>¥ CNY</option><option>$ USD</option><option>€ EUR</option></select></div>
+      <div><label>信用额度</label><input id="fLimit" type="number" min="0" placeholder="0"></div>
+    </div>
+    <div class="row">
+      <div><label>账单日（每月几号）</label><input id="fBill" type="number" min="1" max="31" placeholder="如 5"></div>
+      <div><label>还款日（每月几号）</label><input id="fDue" type="number" min="1" max="31" placeholder="如 25"></div>
+    </div>
+    <label>本期应还（可空，还款后清零）</label><input id="fOwe" type="number" min="0" placeholder="0">
+    <label>积分 / 备注</label><input id="fNote" placeholder="如：ANA里程 1.5%">
+    <div class="row" style="margin-top:16px">
+      <button type="button" class="small" onclick="dlg.close()">取消</button>
+      <button type="submit" class="primary" style="margin:0">保存</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+const KEY='cc-manager-v1';
+let cards=JSON.parse(localStorage.getItem(KEY)||'[]');
+const $=id=>document.getElementById(id);
+function save(){localStorage.setItem(KEY,JSON.stringify(cards));render()}
+function nextDue(day){const t=new Date();let d=new Date(t.getFullYear(),t.getMonth(),Math.min(day,28));if(d<t.setHours(0,0,0,0))d=new Date(t.getFullYear(),t.getMonth()+1,Math.min(day,28));return d}
+function days(a,b){return Math.round((a-b)/864e5)}
+function fmt(n,c){return (c?c.split(' ')[1]||'¥':'¥')+Number(n||0).toLocaleString()}
+function render(){
+  $('sCount').textContent=cards.length;
+  $('sLimit').textContent='¥'+cards.reduce((s,c)=>s+ +c.limit||0,0).toLocaleString();
+  const dues=cards.filter(c=>c.dueDay).map(c=>({c,d:nextDue(+c.dueDay)})).sort((a,b)=>a.d-b.d);
+  $('sDue').textContent=dues.length?((dues[0].d.getMonth()+1)+'/'+dues[0].d.getDate()):'—';
+  if(!cards.length){$('list').innerHTML='<div class="empty">还没有卡，点上面添加第一张</div>';return}
+  $('list').innerHTML=cards.map(c=>{
+    let badge='',dueTxt='';
+    if(c.dueDay){const d=nextDue(+c.dueDay),n=days(d,new Date(new Date().setHours(0,0,0,0)));
+      dueTxt=`还款日：每月${c.dueDay}号（下次 ${(d.getMonth()+1)}/${d.getDate()}）`;
+      badge=n<=3?`<span class="badge urgent">还剩 ${n} 天</span>`:n<=7?`<span class="badge warn">还剩 ${n} 天</span>`:`<span class="badge ok">还剩 ${n} 天</span>`}
+    return `<div class="card"><h3>${esc(c.bank)} ${esc(c.name||'')}</h3>
+    <div class="meta">尾号 ${esc(c.last4||'----')} · 额度 ${fmt(c.limit,c.cur)}<br>
+    ${c.billDay?`账单日：每月${c.billDay}号<br>`:''}${dueTxt} ${badge}<br>
+    ${+c.owe?`本期应还：<b style="color:#b91c1c">${fmt(c.owe,c.cur)}</b><br>`:''}${esc(c.note||'')}</div>
+    <div class="actions">
+      ${+c.owe?`<button class="small" onclick="paid('${c.id}')">已还款</button>`:''}
+      <button class="small" onclick="edit('${c.id}')">编辑</button>
+      <button class="small danger" onclick="del('${c.id}')">删除</button>
+    </div></div>`}).join('');
+}
+function esc(s){return String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]))}
+const dlg=$('dlg');
+function openForm(){$('form').reset();$('fId').value='';dlg.showModal()}
+function edit(id){const c=cards.find(x=>x.id===id);if(!c)return;$('fId').value=c.id;$('fBank').value=c.bank;$('fName').value=c.name||'';$('fLast4').value=c.last4||'';$('fCur').value=c.cur||'¥ JPY';$('fLimit').value=c.limit||'';$('fBill').value=c.billDay||'';$('fDue').value=c.dueDay||'';$('fOwe').value=c.owe||'';$('fNote').value=c.note||'';dlg.showModal()}
+function del(id){if(confirm('删除这张卡？')){cards=cards.filter(x=>x.id!==id);save()}}
+function paid(id){const c=cards.find(x=>x.id===id);if(c){c.owe=0;save()}}
+$('form').addEventListener('submit',e=>{e.preventDefault();
+  const data={bank:$('fBank').value.trim(),name:$('fName').value.trim(),last4:$('fLast4').value.trim(),cur:$('fCur').value,limit:+$('fLimit').value||0,billDay:$('fBill').value,dueDay:$('fDue').value,owe:+$('fOwe').value||0,note:$('fNote').value.trim()};
+  const id=$('fId').value;
+  if(id){Object.assign(cards.find(x=>x.id===id),data)}else{cards.push({id:Date.now().toString(36),...data})}
+  dlg.close();save()});
+function exportData(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(cards,null,2)],{type:'application/json'}));a.download='credit-cards-backup.json';a.click()}
+function importData(ev){const f=ev.target.files[0];if(!f)return;f.text().then(t=>{try{cards=JSON.parse(t);save();alert('导入成功')}catch{alert('文件格式不对')}})}
+render();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>

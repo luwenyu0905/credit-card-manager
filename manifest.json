@@ -1,0 +1,1 @@
+{"background_color":"#f6f7f5","description":"本地存储的信用卡管理：额度、账单日、还款日倒计时。数据不上传。","display":"standalone","icons":[{"purpose":"any maskable","sizes":"any","src":"icons/icon.svg","type":"image/svg+xml"}],"name":"信用卡管家","scope":".","short_name":"信用卡管家","start_url":".","theme_color":"#0f766e"}
