@@ -44,6 +44,9 @@ input,select{width:100%;padding:10px;border:1px solid #d1d5db;border-radius:10px
   </div>
   <button class="primary" onclick="openForm()">＋ 添加信用卡</button>
   <div id="list"></div>
+  <h3 style="margin:20px 0 10px">🎁 活动 / 优惠</h3>
+  <button class="primary" style="background:#b45309" onclick="openAct()">＋ 添加活动</button>
+  <div id="alist"></div>
   <div style="text-align:center;margin-top:6px">
     <button class="small" onclick="exportData()">导出备份</button>
     <button class="small" onclick="document.getElementById('imp').click()">导入备份</button>
@@ -72,6 +75,26 @@ input,select{width:100%;padding:10px;border:1px solid #d1d5db;border-radius:10px
     <div class="row" style="margin-top:16px">
       <button type="button" class="small" onclick="dlg.close()">取消</button>
       <button type="submit" class="primary" style="margin:0">保存</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="adlg">
+  <form method="dialog" id="aform">
+    <h3 style="margin:0">活动 / 优惠</h3>
+    <input type="hidden" id="aId">
+    <label>银行 / 卡</label><input id="aBank" required placeholder="如：Amex / 招商银行">
+    <label>活动名称</label><input id="aTitle" required placeholder="如：指定商户返现 10%">
+    <label>优惠内容</label><input id="aBenefit" placeholder="如：满 ¥10,000 返 ¥1,000，上限 ¥5,000">
+    <div class="row">
+      <div><label>开始日期</label><input id="aStart" type="date"></div>
+      <div><label>结束日期</label><input id="aEnd" type="date"></div>
+    </div>
+    <label>参加条件 / 是否需要报名</label><input id="aCond" placeholder="如：需在 App 报名后消费">
+    <label>活动链接</label><input id="aUrl" type="url" placeholder="https://...">
+    <div class="row" style="margin-top:16px">
+      <button type="button" class="small" onclick="adlg.close()">取消</button>
+      <button type="submit" class="primary" style="margin:0;background:#b45309">保存</button>
     </div>
   </form>
 </dialog>
@@ -118,7 +141,33 @@ $('form').addEventListener('submit',e=>{e.preventDefault();
   dlg.close();save()});
 function exportData(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(cards,null,2)],{type:'application/json'}));a.download='credit-cards-backup.json';a.click()}
 function importData(ev){const f=ev.target.files[0];if(!f)return;f.text().then(t=>{try{cards=JSON.parse(t);save();alert('导入成功')}catch{alert('文件格式不对')}})}
+const AKEY='cc-acts-v1';
+let acts=JSON.parse(localStorage.getItem(AKEY)||'[]');
+const adlg=$('adlg');
+function asave(){localStorage.setItem(AKEY,JSON.stringify(acts));renderActs()}
+function renderActs(){
+  const today=new Date(new Date().setHours(0,0,0,0));
+  const sorted=[...acts].sort((a,b)=>(a.end||'9999')<(b.end||'9999')?-1:1);
+  if(!sorted.length){$('alist').innerHTML='<div class="empty">还没有活动，看到银行活动就加进来，到期会自动倒计时</div>';return}
+  $('alist').innerHTML=sorted.map(a=>{
+    let badge='';
+    if(a.end){const n=days(new Date(a.end+'T00:00:00'),today);
+      badge=n<0?`<span class="badge urgent">已结束</span>`:n<=3?`<span class="badge urgent">还剩 ${n} 天</span>`:n<=14?`<span class="badge warn">还剩 ${n} 天</span>`:`<span class="badge ok">还剩 ${n} 天</span>`}
+    return `<div class="card"><h3>${esc(a.bank)} · ${esc(a.title)}</h3>
+    <div class="meta">${esc(a.benefit||'')}<br>${a.start||''} ～ ${a.end||'长期'} ${badge}<br>${esc(a.cond||'')}${a.url?`<br><a href="${esc(a.url)}" target="_blank" rel="noopener">活动页面 →</a>`:''}</div>
+    <div class="actions"><button class="small" onclick="editAct('${a.id}')">编辑</button>
+    <button class="small danger" onclick="delAct('${a.id}')">删除</button></div></div>`}).join('');
+}
+function openAct(){$('aform').reset();$('aId').value='';adlg.showModal()}
+function editAct(id){const a=acts.find(x=>x.id===id);if(!a)return;$('aId').value=a.id;$('aBank').value=a.bank;$('aTitle').value=a.title;$('aBenefit').value=a.benefit||'';$('aStart').value=a.start||'';$('aEnd').value=a.end||'';$('aCond').value=a.cond||'';$('aUrl').value=a.url||'';adlg.showModal()}
+function delAct(id){if(confirm('删除这个活动？')){acts=acts.filter(x=>x.id!==id);asave()}}
+$('aform').addEventListener('submit',e=>{e.preventDefault();
+  const data={bank:$('aBank').value.trim(),title:$('aTitle').value.trim(),benefit:$('aBenefit').value.trim(),start:$('aStart').value,end:$('aEnd').value,cond:$('aCond').value.trim(),url:$('aUrl').value.trim()};
+  const id=$('aId').value;
+  if(id){Object.assign(acts.find(x=>x.id===id),data)}else{acts.push({id:Date.now().toString(36),...data})}
+  adlg.close();asave()});
 render();
+renderActs();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 </script>
 </body>
