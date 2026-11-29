@@ -139,8 +139,13 @@ $('form').addEventListener('submit',e=>{e.preventDefault();
   const id=$('fId').value;
   if(id){Object.assign(cards.find(x=>x.id===id),data)}else{cards.push({id:Date.now().toString(36),...data})}
   dlg.close();save()});
-function exportData(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(cards,null,2)],{type:'application/json'}));a.download='credit-cards-backup.json';a.click()}
-function importData(ev){const f=ev.target.files[0];if(!f)return;f.text().then(t=>{try{cards=JSON.parse(t);save();alert('导入成功')}catch{alert('文件格式不对')}})}
+function exportData(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({cards,acts},null,2)],{type:'application/json'}));a.download='credit-cards-backup.json';a.click()}
+function importData(ev){const f=ev.target.files[0];if(!f)return;f.text().then(t=>{try{
+  const data=JSON.parse(t);const inc=Array.isArray(data)?data:(data.cards||[]);const incActs=Array.isArray(data)?[]:(data.acts||[]);
+  let n=0;inc.forEach(c=>{const k=(c.bank||'')+'|'+(c.last4||'');const ex=cards.find(x=>(x.bank||'')+'|'+(x.last4||'')===k);
+    if(ex){Object.assign(ex,c,{id:ex.id})}else{cards.push({id:Date.now().toString(36)+n,...c})}n++});
+  incActs.forEach(a=>{const k=(a.bank||'')+'|'+(a.title||'');if(!acts.find(x=>(x.bank||'')+'|'+(x.title||'')===k))acts.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),...a})});
+  save();asave();alert('导入成功：合并了 '+inc.length+' 张卡'+(incActs.length?'、'+incActs.length+' 个活动':'')+'（已有卡只更新账单，不会重复）')}catch{alert('文件格式不对')}})}
 const AKEY='cc-acts-v1';
 let acts=JSON.parse(localStorage.getItem(AKEY)||'[]');
 const adlg=$('adlg');
